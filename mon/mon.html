@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>B站评论数监控 - 优化版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        header {
+            background: linear-gradient(90deg, #fb7299, #ff6b6b);
+            color: white;
+            padding: 20px 30px;
+            text-align: center;
+        }
+        
+        h1 {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+        }
+        
+        .description {
+            font-size: 1rem;
+            opacity: 0.9;
+        }
+        
+        .content {
+            display: flex;
+            flex-wrap: wrap;
+            padding: 25px;
+        }
+        
+        .control-panel {
+            flex: 1;
+            min-width: 300px;
+            padding: 20px;
+            background-color: #f8f9fa;
+            border-radius: 10px;
+            margin-right: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+        
+        .chart-container {
+            flex: 2;
+            min-width: 400px;
+            background-color: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            position: relative;
+            height: 500px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #555;
+        }
+        
+        input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        
+        input:focus {
+            border-color: #fb7299;
+            box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.2);
+            outline: none;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 25px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        #startBtn {
+            background-color: #4CAF50;
+            color: white;
+        }
+        
+        #startBtn:hover {
+            background-color: #45a049;
+            transform: translateY(-2px);
+        }
+        
+        #stopBtn {
+            background-color: #f44336;
+            color: white;
+        }
+        
+        #stopBtn:hover {
+            background-color: #d32f2f;
+            transform: translateY(-2px);
+        }
+        
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            font-weight: 500;
+            text-align: center;
+            display: none;
+        }
+        
+        .status.active {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+            display: block;
+        }
+        
+        .status.error {
+            background-color: #ffebee;
+            color: #c62828;
+            display: block;
+        }
+        
+        .info-panel {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .info-box {
+            flex: 1;
+            min-width: 150px;
+            background-color: #f1f8ff;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            margin: 5px;
+        }
+        
+        .info-label {
+            font-size: 0.9rem;
+            color: #666;
+        }
+        
+        .info-value {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: #fb7299;
+            margin-top: 5px;
+        }
+        
+        .chart-controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .chart-controls button {
+            flex: none;
+            padding: 8px 15px;
+            font-size: 14px;
+        }
+        
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 0.9rem;
+            border-top: 1px solid #eee;
+            margin-top: 20px;
+        }
+        
+        @media (max-width: 768px) {
+            .content {
+                flex-direction: column;
+            }
+            
+            .control-panel {
+                margin-right: 0;
+                margin-bottom: 20px;
+            }
+            
+            .chart-container {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>B站评论数实时监控 - 优化版</h1>
+            <p class="description">优化了纵轴显示，可以更清晰地查看评论数变化</p>
+        </header>
+        
+        <div class="content">
+            <div class="control-panel">
+                <div class="form-group">
+                    <label for="oidInput">对象ID (oid)</label>
+                    <input type="text" id="oidInput" placeholder="例如: 123456789">
+                </div>
+                
+                <div class="form-group">
+                    <label for="typeInput">类型 (type)</label>
+                    <input type="text" id="typeInput" placeholder="例如: 1 (视频) 或 11 (动态)" value="1">
+                </div>
+                
+                <div class="form-group">
+                    <label for="intervalInput">更新间隔 (秒)</label>
+                    <input type="number" id="intervalInput" placeholder="例如: 30" value="30" min="10">
+                </div>
+                
+                <div class="form-group">
+                    <label for="yAxisRange">Y轴范围设置</label>
+                    <div style="display: flex; gap: 10px;">
+                        <input type="number" id="yAxisMin" placeholder="最小值" style="flex: 1;">
+                        <input type="number" id="yAxisMax" placeholder="最大值" style="flex: 1;">
+                    </div>
+                    <div style="margin-top: 10px; display: flex; gap: 5px;">
+                        <button id="autoScaleBtn" style="padding: 8px 12px; font-size: 14px;">自动调整</button>
+                        <button id="resetScaleBtn" style="padding: 8px 12px; font-size: 14px;">重置范围</button>
+                    </div>
+                </div>
+                
+                <div class="btn-group">
+                    <button id="startBtn">开始监控</button>
+                    <button id="stopBtn" disabled>停止监控</button>
+                </div>
+                
+                <div id="statusMessage" class="status"></div>
+                
+                <div class="info-panel">
+                    <div class="info-box">
+                        <div class="info-label">当前评论数</div>
+                        <div id="currentCount" class="info-value">0</div>
+                    </div>
+                    <div class="info-box">
+                        <div class="info-label">监控时长</div>
+                        <div id="monitorTime" class="info-value">0分钟</div>
+                    </div>
+                    <div class="info-box">
+                        <div class="info-label">数据点数</div>
+                        <div id="dataPoints" class="info-value">0</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="chart-container">
+                <canvas id="commentChart"></canvas>
+                <div class="chart-controls">
+                    <button id="zoomInBtn">放大变化</button>
+                    <button id="zoomOutBtn">缩小变化</button>
+                    <button id="resetViewBtn">重置视图</button>
+                </div>
+            </div>
+        </div>
+        
+        <footer>
+            <p>数据来源: B站API | 通过 AllOrigins 代理解决CORS问题</p>
+            <p>注意: 请合理使用，避免频繁请求对服务器造成压力</p>
+        </footer>
+    </div>
+
+    <script>
+        // 全局变量
+        let chart;
+        let monitorInterval;
+        let startTime;
+        let dataPoints = 0;
+        let yAxisMin = null;
+        let yAxisMax = null;
+        let zoomFactor = 1;
+        
+        // DOM 元素
+        const oidInput = document.getElementById('oidInput');
+        const typeInput = document.getElementById('typeInput');
+        const intervalInput = document.getElementById('intervalInput');
+        const yAxisMinInput = document.getElementById('yAxisMin');
+        const yAxisMaxInput = document.getElementById('yAxisMax');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const statusMessage = document.getElementById('statusMessage');
+        const currentCount = document.getElementById('currentCount');
+        const monitorTime = document.getElementById('monitorTime');
+        const dataPointsElement = document.getElementById('dataPoints');
+        const autoScaleBtn = document.getElementById('autoScaleBtn');
+        const resetScaleBtn = document.getElementById('resetScaleBtn');
+        const zoomInBtn = document.getElementById('zoomInBtn');
+        const zoomOutBtn = document.getElementById('zoomOutBtn');
+        const resetViewBtn = document.getElementById('resetViewBtn');
+        
+        // 初始化图表
+        const ctx = document.getElementById('commentChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: '评论数',
+                    data: [],
+                    borderColor: '#fb7299',
+                    backgroundColor: 'rgba(251, 114, 153, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#fb7299',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    title: {
+                        display: true,
+                        text: '评论数变化趋势',
+                        font: {
+                            size: 16
+                        }
+                    },
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false,
+                        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                        padding: 10,
+                        cornerRadius: 6
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: '时间'
+                        },
+                        grid: {
+                            display: false
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: '评论数'
+                        },
+                        // 不固定从0开始，根据数据动态调整
+                        beginAtZero: false,
+                        // 设置合适的刻度间隔
+                        ticks: {
+                            // 自动计算合适的步长
+                            autoSkip: true,
+                            maxTicksLimit: 10
+                        },
+                        // 设置网格线样式
+                        grid: {
+                            color: 'rgba(0, 0, 0, 0.05)'
+                        }
+                    }
+                },
+                interaction: {
+                    intersect: false,
+                    mode: 'nearest'
+                },
+                animation: {
+                    duration: 500,
+                    easing: 'easeOutQuart'
+                }
+            }
+        });
+        
+        // 开始监控
+        startBtn.addEventListener('click', function() {
+            const oid = oidInput.value.trim();
+            const type = typeInput.value.trim();
+            const interval = parseInt(intervalInput.value) * 1000; // 转换为毫秒
+            
+            if (!oid || !type) {
+                showStatus('请输入有效的oid和type', 'error');
+                return;
+            }
+            
+            if (interval < 10000) {
+                showStatus('更新间隔不能少于10秒', 'error');
+                return;
+            }
+            
+            // 重置图表
+            chart.data.labels = [];
+            chart.data.datasets[0].data = [];
+            chart.update();
+            
+            // 更新按钮状态
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+            
+            // 开始时间
+            startTime = new Date();
+            dataPoints = 0;
+            updateInfoPanel();
+            
+            // 显示状态
+            showStatus('监控已启动', 'active');
+            
+            // 立即获取一次数据
+            fetchCommentCount(oid, type);
+            
+            // 设置定时器
+            monitorInterval = setInterval(() => {
+                fetchCommentCount(oid, type);
+            }, interval);
+        });
+        
+        // 停止监控
+        stopBtn.addEventListener('click', function() {
+            clearInterval(monitorInterval);
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            showStatus('监控已停止', 'error');
+        });
+        
+        // 自动调整Y轴范围
+        autoScaleBtn.addEventListener('click', function() {
+            autoScaleYAxis();
+        });
+        
+        // 重置Y轴范围
+        resetScaleBtn.addEventListener('click', function() {
+            yAxisMin = null;
+            yAxisMax = null;
+            yAxisMinInput.value = '';
+            yAxisMaxInput.value = '';
+            updateYAxisRange();
+        });
+        
+        // 放大变化
+        zoomInBtn.addEventListener('click', function() {
+            zoomFactor *= 0.8;
+            updateYAxisRange();
+        });
+        
+        // 缩小变化
+        zoomOutBtn.addEventListener('click', function() {
+            zoomFactor *= 1.25;
+            updateYAxisRange();
+        });
+        
+        // 重置视图
+        resetViewBtn.addEventListener('click', function() {
+            zoomFactor = 1;
+            yAxisMin = null;
+            yAxisMax = null;
+            yAxisMinInput.value = '';
+            yAxisMaxInput.value = '';
+            updateYAxisRange();
+        });
+        
+        // 获取评论数
+        function fetchCommentCount(oid, type) {
+            // 使用AllOrigins代理绕过CORS
+            const proxyUrl = `http://localhost:8000/api?oid=${oid}&type=${type}`;
+            
+            fetch(proxyUrl)
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('网络响应不正常');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    if (data.code === 0) {
+                        const count = data.data.count;
+                        const now = new Date();
+                        const timeStr = now.toLocaleTimeString();
+                        
+                        // 更新图表
+                        chart.data.labels.push(timeStr);
+                        chart.data.datasets[0].data.push(count);
+                        
+                        // 限制数据点数量，避免图表过于拥挤
+                        if (chart.data.labels.length > 20) {
+                            chart.data.labels.shift();
+                            chart.data.datasets[0].data.shift();
+                        }
+                        
+                        // 更新信息面板
+                        currentCount.textContent = count;
+                        dataPoints++;
+                        updateInfoPanel();
+                        
+                        // 自动调整Y轴范围
+                        if (yAxisMin === null && yAxisMax === null) {
+                            autoScaleYAxis();
+                        } else {
+                            updateYAxisRange();
+                        }
+                        
+                        chart.update();
+                    } else {
+                        throw new Error(data.message || '获取数据失败');
+                    }
+                })
+                .catch(error => {
+                    console.error('错误:', error);
+                    showStatus('获取数据失败: ' + error.message, 'error');
+                });
+        }
+        
+        // 自动调整Y轴范围
+        function autoScaleYAxis() {
+            const data = chart.data.datasets[0].data;
+            if (data.length === 0) return;
+            
+            const minValue = Math.min(...data);
+            const maxValue = Math.max(...data);
+            
+            // 计算范围，确保有足够的空间显示数据
+            const range = maxValue - minValue;
+            
+            // 如果数据变化很小，设置一个最小范围
+            const minRange = Math.max(range, maxValue * 0.1, 5);
+            
+            // 计算新的最小值和最大值
+            let newMin = minValue - minRange * 0.1;
+            let newMax = maxValue + minRange * 0.1;
+            
+            // 应用缩放因子
+            const center = (newMin + newMax) / 2;
+            const scaledRange = (newMax - newMin) * zoomFactor;
+            
+            newMin = center - scaledRange / 2;
+            newMax = center + scaledRange / 2;
+            
+            // 确保最小值不会小于0
+            newMin = Math.max(0, newMin);
+            
+            yAxisMin = newMin;
+            yAxisMax = newMax;
+            
+            yAxisMinInput.value = Math.round(yAxisMin);
+            yAxisMaxInput.value = Math.round(yAxisMax);
+            
+            updateYAxisRange();
+        }
+        
+        // 更新Y轴范围
+        function updateYAxisRange() {
+            // 如果用户手动设置了范围，使用用户设置
+            if (yAxisMinInput.value !== '') {
+                yAxisMin = parseFloat(yAxisMinInput.value);
+            }
+            if (yAxisMaxInput.value !== '') {
+                yAxisMax = parseFloat(yAxisMaxInput.value);
+            }
+            
+            // 应用缩放因子
+            if (yAxisMin !== null && yAxisMax !== null) {
+                const center = (yAxisMin + yAxisMax) / 2;
+                const range = (yAxisMax - yAxisMin) * zoomFactor;
+                
+                chart.options.scales.y.min = center - range / 2;
+                chart.options.scales.y.max = center + range / 2;
+            }
+            
+            chart.update();
+        }
+        
+        // 更新信息面板
+        function updateInfoPanel() {
+            if (startTime) {
+                const now = new Date();
+                const diffMinutes = Math.floor((now - startTime) / 60000);
+                monitorTime.textContent = `${diffMinutes}分钟`;
+            }
+            dataPointsElement.textContent = dataPoints;
+        }
+        
+        // 显示状态消息
+        function showStatus(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.className = 'status ' + type;
+        }
+    </script>
+</body>
+</html>
