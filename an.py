@@ -5,6 +5,7 @@ import time
 from collections import Counter
 import sys
 import os
+import csv
 
 sentiment.load('sentiment.marshal')
 
@@ -38,6 +39,9 @@ def analyze_comments_sentiment(file_path):
         'neutral': 0
     }
     level_counter = Counter()
+    users = set()
+    # 存储每个用户的等级（用于去重统计）：mid -> level
+    user_level = {}
     
     total_comments = len(comments_data)
     if total_comments == 0:
@@ -50,10 +54,12 @@ def analyze_comments_sentiment(file_path):
     print("\n开始逐条分析评论情感，请稍候...")
     start_time = time.time()
 
-    os.makedirs(json_file_path[:-5], exist_ok=True)  # 创建输出目录，去掉.json后缀
-    pos_comments = open(f'{json_file_path[:-5]}/positive_comments.txt', 'w', encoding='utf-8')
-    neu_comments = open(f'{json_file_path[:-5]}/neutral_comments.txt', 'w', encoding='utf-8')
-    neg_comments = open(f'{json_file_path[:-5]}/negative_comments.txt', 'w', encoding='utf-8')
+    # 使用传入的 file_path 来创建输出目录（去掉 .json 后缀），如果不是 json 则加后缀 _out
+    output_dir = file_path[:-5] if isinstance(file_path, str) and file_path.endswith('.json') else (file_path + '_out' if file_path else 'output')
+    os.makedirs(output_dir, exist_ok=True)
+    pos_comments = open(f'{output_dir}/positive_comments.txt', 'w', encoding='utf-8')
+    neu_comments = open(f'{output_dir}/neutral_comments.txt', 'w', encoding='utf-8')
+    neg_comments = open(f'{output_dir}/negative_comments.txt', 'w', encoding='utf-8')
 
     # --- 3. 遍历并分析每条评论 ---
     for i, item in enumerate(comments_data):
@@ -63,8 +69,22 @@ def analyze_comments_sentiment(file_path):
 
         content = item.get('text', '')
         level = item.get('level', 0)
-        level_counter.update([level])  # 统计用户等级分布
         likes = item.get('likes', 0)
+        mid = item.get('mid', None)
+        if mid is not None:
+            users.add(mid)
+            # 记录用户等级用于去重统计；若一用户出现多条评论，保留最高等级
+            try:
+                lvl_int = int(level)
+            except Exception:
+                lvl_int = level
+            if mid in user_level:
+                try:
+                    user_level[mid] = max(user_level[mid], lvl_int)
+                except Exception:
+                    user_level[mid] = lvl_int
+            else:
+                user_level[mid] = lvl_int
 
         if not isinstance(content, str) or not content.strip():
             # 跳过内容为空或非字符串的评论
@@ -110,10 +130,15 @@ def analyze_comments_sentiment(file_path):
         print("没有可供分析的有效评论。")
         return
     
+    # 基于去重后的 user_level 统计每个等级的用户数
+    level_counter = Counter(user_level.values())
     print("\n[用户等级分布]")
     for level in range(7):  # 假设等级从0到6
         count = level_counter.get(level, 0)
         print(f"  - LV {level}: {count} 人")
+
+    print(f"------------------------------------")
+    print(f"  总计用户: {len(user_level):>5} 人")
         
     positive_ratio = (sentiments['positive'] / total_analyzed) * 100
     negative_ratio = (sentiments['negative'] / total_analyzed) * 100
@@ -146,6 +171,29 @@ def analyze_comments_sentiment(file_path):
         
     print("\n------------------------------------")
 
+    with open(f'an/result.csv', 'w', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['情感', '数量', '比例 (%)']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+
+        writer.writeheader()
+        writer.writerow({'情感': '积极', '数量': sentiments['positive'], '比例 (%)': f"{positive_ratio:.2f}"})
+        writer.writerow({'情感': '消极', '数量': sentiments['negative'], '比例 (%)': f"{negative_ratio:.2f}"})
+        writer.writerow({'情感': '中性', '数量': sentiments['neutral'], '比例 (%)': f"{neutral_ratio:.2f}"})
+
+    with open(f'an/level.csv', 'w', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['等级', '用户数']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+
+        writer.writeheader()
+        for level in range(7):
+            writer.writerow({'等级': f'LV {level}', '用户数': level_counter.get(level, 0)})
+    
+    with open(f'an/info.csv', 'w', newline='', encoding='utf-8') as csvfile:
+        fieldnames = ['已分析评论数', '唯一用户数', '加权平均情感分数']
+        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
+
+        writer.writeheader()
+        writer.writerow({'已分析评论数': total_analyzed, '唯一用户数': len(user_level), '加权平均情感分数': f"{weighted_average_score:.4f}" if total_likes > 0 else "N/A"})
 
 if __name__ == '__main__':
     # 将 'comments.json' 替换为你的实际文件名
