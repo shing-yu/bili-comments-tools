@@ -2,6 +2,9 @@
 
 一些自用的B站评论区分析脚本和模型
 
+<img width="2560" height="1440" alt="图片" src="https://github.com/user-attachments/assets/8e8e5458-5ae9-4ef4-89cc-5408faed3cea" />
+
+
 自行解决依赖问题，自行理解代码
 
 - main.py: 获取评论区数据
